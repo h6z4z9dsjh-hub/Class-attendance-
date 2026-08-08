@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Class Attendance Pro</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial;color:#111}
+header{background:#111;color:#fff;padding:20px 16px;position:sticky;top:0;z-index:2}header h1{margin:0;font-size:22px}
+nav{display:flex;gap:7px;overflow:auto;margin-top:14px}nav button{white-space:nowrap;background:#333;color:#fff;border:0;border-radius:10px;padding:9px 12px}
+main{max-width:760px;margin:auto;padding:14px}.page{display:none}.page.active{display:block}.card{background:#fff;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 2px 12px #0001}
+input,select,button{font:inherit;padding:11px;border:1px solid #ccc;border-radius:11px}button{background:#111;color:#fff;border:0}.danger{background:#b00020}.muted{color:#666;font-size:13px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.stat{font-size:28px;font-weight:700}.row{display:flex;gap:8px;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid #eee}
+#reader{max-width:500px;margin:auto}.pill{display:inline-block;padding:5px 8px;border-radius:99px;background:#eee;font-size:12px}
+.modal{position:fixed;inset:0;background:#0008;display:none;align-items:end;z-index:5}.modal.show{display:flex}.sheet{background:#fff;width:100%;border-radius:20px 20px 0 0;padding:20px}
+</style></head><body>
+<header><h1>📋 Class Attendance Pro</h1><nav>
+<button onclick="page('dashboard')">Dashboard</button><button onclick="page('students')">Students</button><button onclick="page('scan')">Scan</button><button onclick="page('reports')">Reports</button><button onclick="page('settings')">Settings</button>
+</nav></header>
+<main>
+<section id="dashboard" class="page active"><div class="grid">
+<div class="card"><div class="muted">Students</div><div id="sCount" class="stat">0</div></div>
+<div class="card"><div class="muted">Present today</div><div id="pCount" class="stat">0</div></div>
+</div><div class="card"><h2>Today's attendance</h2><div id="dash"></div></div></section>
+
+<section id="students" class="page"><div class="card"><h2>Add student</h2>
+<div class="row"><input id="newName" placeholder="Student name"><input id="newRoll" placeholder="Roll no." style="width:120px"><button onclick="addStudent()">Add</button></div>
+<p class="muted">After adding, create a QR code containing the student's ID. You can print/share it with the student.</p></div>
+<div class="card"><h2>Student list</h2><div id="studentList"></div></div></section>
+
+<section id="scan" class="page"><div class="card"><h2>📷 Scan QR</h2><p class="muted">Use the student's unique QR code. Camera access requires HTTPS.</p>
+<div id="reader"></div><p id="scanStatus" class="muted">Press Start Scanner.</p><div class="row"><button onclick="startScanner()">Start Scanner</button><button onclick="stopScanner()">Stop</button></div></div></section>
+
+<section id="reports" class="page"><div class="card"><h2>Attendance report</h2>
+<div class="row"><input id="reportDate" type="date"><button onclick="showReport()">View</button><button onclick="downloadCSV()">Download CSV</button></div>
+<div id="report"></div></div></section>
+
+<section id="settings" class="page"><div class="card"><h2>Settings</h2><p><b>Class:</b> <input id="className" placeholder="e.g. Grade 11-A" onchange="saveSettings()"></p>
+<p class="muted">Data is stored locally in this browser. Don't put sensitive student information in a public website.</p>
+<button class="danger" onclick="resetAll()">Delete all app data</button></div></section>
+</main>
+
+<script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+<script>
+const KEY="attendance_pro_v1";
+let db=JSON.parse(localStorage.getItem(KEY)||'{"students":[],"attendance":[],"settings":{"class":""}}'), scanner=null;
+const today=()=>new Date().toISOString().slice(0,10);
+function save(){localStorage.setItem(KEY,JSON.stringify(db));render();}
+function page(id){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));document.getElementById(id).classList.add("active");render();}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function addStudent(){let n=newName.value.trim(),r=newRoll.value.trim();if(!n)return alert("Enter student name.");let id=crypto.randomUUID();db.students.push({id,name:n,roll:r});newName.value="";newRoll.value="";save();alert("Added. Student ID: "+id+"\nUse this ID as the QR code content.");}
+function mark(id){let s=db.students.find(x=>x.id===id),d=today();if(!s)return; if(db.attendance.some(x=>x.studentId===id&&x.date===d)){scanStatus.textContent=s.name+" is already present.";return}
+db.attendance.push({studentId:id,name:s.name,roll:s.roll,date:d,time:new Date().toLocaleTimeString()});save();scanStatus.textContent="✅ Present: "+s.name;}
+function startScanner(){if(scanner)return;if(!window.Html5Qrcode)return alert("Scanner is loading; try again.");scanner=new Html5Qrcode("reader");scanner.start({facingMode:"environment"},{fps:10,qrbox:250},txt=>{let s=db.students.find(x=>x.id===txt.trim());if(s)mark(s.id);else scanStatus.textContent="❌ Unknown QR code.";},()=>{}).catch(e=>{scanStatus.textContent="Camera error. Allow camera permission and use HTTPS.";scanner=null;});}
+function stopScanner(){if(scanner){scanner.stop().then(()=>{scanner.clear();scanner=null}).catch(()=>scanner=null)}}
+function render(){
+sCount.textContent=db.students.length;pCount.textContent=db.attendance.filter(x=>x.date===today()).length;
+studentList.innerHTML=db.students.length?db.students.map(s=>`<div class="card"><b>${esc(s.name)}</b> <span class="pill">Roll ${esc(s.roll||"-")}</span><p class="muted">QR ID: ${esc(s.id)}</p><button class="danger" onclick="removeStudent('${s.id}')">Remove</button></div>`).join(""):"<p class=muted>No students yet.</p>";
+let a=db.attendance.filter(x=>x.date===today());dash.innerHTML=a.length?`<table><tr><th>Name</th><th>Roll</th><th>Time</th></tr>${a.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.roll||"-")}</td><td>${esc(x.time)}</td></tr>`).join("")}</table>`:"<p class=muted>No attendance marked yet.</p>";
+className.value=db.settings.class||""; if(!reportDate.value)reportDate.value=today();showReport();
+}
+function removeStudent(id){if(confirm("Remove this student?")){db.students=db.students.filter(x=>x.id!==id);save()}}
+function showReport(){let d=reportDate.value||today(),a=db.attendance.filter(x=>x.date===d);report.innerHTML=`<p><b>${esc(d)}</b> — ${a.length} present</p>`+(a.length?`<table><tr><th>Name</th><th>Roll</th><th>Time</th></tr>${a.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.roll||"-")}</td><td>${esc(x.time)}</td></tr>`).join("")}</table>`:"<p class=muted>No records.</p>")}
+function downloadCSV(){let d=reportDate.value||today(),a=db.attendance.filter(x=>x.date===d),csv="Name,Roll,Date,Time\n"+a.map(x=>`"${x.name.replace(/"/g,'""')}","${x.roll||""}",${x.date},"${x.time}"`).join("\n"),u=URL.createObjectURL(new Blob([csv],{type:"text/csv"})),ael=document.createElement("a");ael.href=u;ael.download="attendance-"+d+".csv";ael.click();URL.revokeObjectURL(u)}
+function saveSettings(){db.settings.class=className.value;save()}
+function resetAll(){if(confirm("Delete all students and attendance?")){localStorage.removeItem(KEY);location.reload()}}
+render();
+</script></body></html>
